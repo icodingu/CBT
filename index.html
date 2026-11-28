@@ -312,6 +312,17 @@ h2{font-size:22px;margin:4px 0 4px}
 .gmsg{min-height:1.4em;margin:0;font-size:14px;color:var(--red)}
 .gload .bar{margin:4px 0}
 .who{font-size:13px;color:var(--sub)}
+.expl .sec p{white-space:pre-wrap}
+.edbar{display:flex;align-items:center;gap:8px;margin:10px 0 2px;flex-wrap:wrap}
+.chip.c-ed{background:var(--amber-bg);color:var(--amber);font-weight:600}
+.edform{display:flex;flex-direction:column;gap:12px;margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:14px;background:#fbfcfe}
+.edform label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.edform label span.h{font-weight:400;color:var(--sub);font-size:13px}
+.edform textarea{font:inherit;font-weight:400;font-size:15px;line-height:1.6;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical;min-height:64px;background:#fff}
+.edform textarea:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.edform .wo{display:grid;grid-template-columns:28px 1fr;gap:6px;align-items:start}
+.edform .acts{display:flex;gap:8px;flex-wrap:wrap}
+.edform .err{color:var(--red);font-size:14px;margin:0;min-height:1.2em}
 </style>
 <div class="gate" id="gate">
   <form class="gbox" id="gForm" autocomplete="on">
@@ -416,6 +427,60 @@ h2{font-size:22px;margin:4px 0 4px}
     localStorage.setItem(TS, JSON.stringify(ts)); flush();
   }
 
+
+  // ── 해설 고치기 (관리자만 저장 가능, 모두에게 보임) ──
+  const H = s => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); };
+  const N = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+  const escH = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const MKS = '①②③④⑤';
+  const ED = window.__cbtEdit = {
+    admin: false, map: new Map(),
+    key(q) { if (!q.__k) q.__k = 'q' + H(N(q.text) + '|' + (q.opts || []).map(o => N(o.t) + (o.img || '')).join('|') + '|' + (q.stem || []).join(',') + (q.imgs || []).join(',')); return q.__k; },
+    get(q) { return this.map.get(this.key(q)) || null; },
+    async load() {
+      const a = await sb.rpc('is_cbt_admin'); this.admin = !a.error && a.data === true;
+      for (let from = 0; ; from += 1000) {
+        const {data, error} = await sb.from('cbt_edits').select('key,data').order('key').range(from, from + 999);
+        if (error || !data) break;
+        for (const r of data) this.map.set(r.key, r.data);
+        if (data.length < 1000) break;
+      }
+    },
+    open(q, card, rerender, examId) {
+      const wrap = card.querySelector('.explwrap'); if (!wrap) return;
+      const base = (q.ai && q.ai.detail) || {}, ed = this.get(q) || {}, d = Object.assign({}, base, ed);
+      const woR = {}; (d.wrong_options || []).forEach(w => woR[w.label] = w.reason || '');
+      const wrongL = (q.opts || []).map(o => o.l).filter(l => !q.key.includes(l));
+      const ta = (f, v, rows = 3) => `<textarea data-f="${f}" rows="${rows}">${escH(v || '')}</textarea>`;
+      wrap.innerHTML = `<form class="edform">
+        <label>핵심 개념${ta('concept', d.concept)}</label>
+        <label>정답 해설${ta('why_correct', d.why_correct)}</label>
+        ${wrongL.length ? `<div><label style="margin-bottom:4px">오답 해설</label>${wrongL.map(l => `<div class="wo"><span class="mk">${MKS[l - 1]}</span><textarea data-wo="${l}" rows="2">${escH(woR[l] || '')}</textarea></div>`).join('')}</div>` : ''}
+        <label>암기 포인트 <span class="h">한 줄에 하나씩</span>${ta('key_points', (d.key_points || []).join('\n'), 3)}</label>
+        <label>내 메모 <span class="h">자유롭게 덧붙이는 칸</span>${ta('memo', d.memo, 3)}</label>
+        <p class="err"></p>
+        <div class="acts"><button class="btn pri" type="submit">저장</button><button class="btn" type="button" data-a="cancel">취소</button>${this.get(q) ? '<button class="btn" type="button" data-a="revert">원래대로</button>' : ''}</div>
+      </form>`;
+      const form = wrap.querySelector('form'), err = form.querySelector('.err');
+      const v = f => form.querySelector(`[data-f="${f}"]`).value.trim();
+      form.querySelector('[data-a="cancel"]').onclick = () => rerender();
+      const rv = form.querySelector('[data-a="revert"]');
+      if (rv) rv.onclick = async () => { err.textContent = '되돌리는 중…'; const {error} = await sb.from('cbt_edits').delete().eq('key', this.key(q)); if (error) { err.textContent = '되돌리지 못했어요: ' + error.message; return; } this.map.delete(this.key(q)); rerender(); };
+      form.onsubmit = async e => {
+        e.preventDefault(); err.textContent = '저장하는 중…';
+        const baseWo = {}; (base.wrong_options || []).forEach(w => baseWo[w.label] = w);
+        const data = {concept: v('concept'), why_correct: v('why_correct'),
+          wrong_options: wrongL.map(l => Object.assign({}, baseWo[l] || {label: l}, {label: l, reason: form.querySelector(`[data-wo="${l}"]`).value.trim()})).filter(w => w.reason || w.img),
+          key_points: v('key_points').split('\n').map(s => s.trim()).filter(Boolean), memo: v('memo')};
+        const row = {key: this.key(q), exam_id: examId || '', q_n: q.n, data, updated_by: session.user.email, updated_at: new Date().toISOString()};
+        const {error} = await sb.from('cbt_edits').upsert(row, {onConflict: 'key'});
+        if (error) { err.textContent = '저장하지 못했어요: ' + error.message; return; }
+        this.map.set(row.key, data); rerender();
+      };
+      const first = form.querySelector('textarea'); if (first) first.focus();
+    },
+  };
+
   async function afterLogin() {
     showLoad(); g('gLoadErr').textContent = '';
     const {data: ok, error} = await sb.rpc('is_cbt_member');
@@ -424,6 +489,7 @@ h2{font-size:22px;margin:4px 0 4px}
     try { data = await loadData(); }
     catch (e) { g('gLoadErr').textContent = '문제를 받지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. (' + e.message + ')'; return; }
     await pullProgress();
+    try { await ED.load(); } catch (e) {}
     window.__RAW = {exams: data.exams, images: data.images};
     const s = document.createElement('script'); s.textContent = g('appSrc').textContent; document.body.appendChild(s);
     const who = g('who'); if (who) who.textContent = session.user.email;
@@ -657,10 +723,12 @@ function buildList() {
 function save() { store.set('cbt:' + exam.examId, rec); }
 
 function explHTML(q) {
-  const d = q.ai.detail;
-  let h = '';
+  const E = window.__cbtEdit, ed = E ? E.get(q) : null;
+  const d = ed ? Object.assign({}, q.ai.detail || {}, ed) : q.ai.detail;
+  let h = '<div class="explwrap">';
+  if (E && (E.admin || ed)) h += `<div class="edbar">${ed ? '<span class="chip c-ed">수정됨</span>' : ''}${E.admin ? '<button class="btn edbtn" type="button">✏️ 해설 고치기</button>' : ''}</div>`;
   if (q.ai.review) h += `<div class="rev"><b>검토 필요</b> — 해설을 참고할 때 주의하세요.<ul>${q.ai.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
-  if (!d) return h + '<p class="noexp">아직 해설이 없는 문제입니다.</p>';
+  if (!d) return h + '<p class="noexp">아직 해설이 없는 문제입니다.</p></div>';
   h += '<div class="expl">';
   h += `<div class="sec"><h4>핵심 개념</h4><p>${esc(d.concept)}</p></div>`;
   h += `<div class="sec"><h4>정답 해설</h4>${d.answer_img && src(d.answer_img) ? `<img class="aimg" src="${src(d.answer_img)}" alt="">` : ''}<p>${esc(d.why_correct)}</p></div>`;
@@ -671,7 +739,8 @@ function explHTML(q) {
   const wo = (d.wrong_options || []).slice().sort((a, b) => a.label - b.label);
   if (wo.length) h += `<div class="sec"><h4>오답 해설</h4><ul class="wl">${wo.map(w => `<li><span class="mk">${MK[w.label - 1]}</span><span>${w.img && src(w.img) ? `<img class="woimg" src="${src(w.img)}" alt="">` : ''}${esc(w.reason)}</span></li>`).join('')}</ul></div>`;
   if ((d.key_points || []).length) h += `<div class="sec"><h4>암기 포인트</h4><ul class="kp">${d.key_points.map(k => `<li>${esc(k)}</li>`).join('')}</ul></div>`;
-  return h + '</div>';
+  if (d.memo) h += `<div class="sec"><h4>내 메모</h4><p>${esc(d.memo)}</p></div>`;
+  return h + '</div></div>';
 }
 
 function pageStart(i) { return Math.max(0, Math.floor(i / per) * per); }
@@ -714,6 +783,7 @@ function render() {
     const q = page[+card.dataset.q];
     card.querySelectorAll('.opt').forEach(b => b.onclick = () => { if (rec.answers[q.n] == null) { rec.answers[q.n] = +b.dataset.l; save(); render(); } });
     const u = card.querySelector('.undo'); if (u) u.onclick = () => { delete rec.answers[q.n]; save(); render(); };
+    const eb = card.querySelector('.edbtn'); if (eb) eb.onclick = () => window.__cbtEdit.open(q, card, render, exam.examId);
   });
   const last = idx + per >= list.length;
   const range = per === 2 && page.length === 2 ? `${page[0].n}~${page[1].n}번` : `${page[0].n}번`;
@@ -758,7 +828,7 @@ $('toMain').onclick = showMain;
 $('toList').onclick = showHome;
 $('crumb').onclick = () => { if (exam || wexam) showHome(); };
 document.addEventListener('keydown', e => {
-  if (!exam || e.target.tagName === 'INPUT' || !$('modal').classList.contains('hide')) return;
+  if (!exam || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('modal').classList.contains('hide')) return;
   if (e.key === 'ArrowRight') go(idx + per);
   else if (e.key === 'ArrowLeft') go(idx - per);
   else if (/^[1-5]$/.test(e.key)) { const b = $('qcard').querySelector(`.opt[data-l="${e.key}"]:not([disabled])`); if (b) b.click(); }
