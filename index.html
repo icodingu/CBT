@@ -324,6 +324,7 @@ h2{font-size:22px;margin:4px 0 4px}
 .u-red{text-decoration:underline;text-decoration-color:#e03131;text-decoration-thickness:2px;text-underline-offset:3px}
 .hl{background:#fff1a8;border-radius:2px;padding:0 1px}
 .star{color:#e03131;font-weight:700}
+.rt sub,.rt sup,.rte sub,.rte sup{font-size:.75em;line-height:0}
 img.rimg{display:block;max-width:100%;height:auto;margin:6px 0;border:1px solid var(--line);border-radius:6px;background:#fff}
 img.rimg.loading{min-height:40px;min-width:120px;background:var(--gray)}
 img.rimg.up{opacity:.5}
@@ -461,6 +462,48 @@ img.rimg.up{opacity:.5}
   const PAL = [['t-red', 212, 42, 32], ['t-blue', 28, 95, 212], ['t-green', 18, 133, 63], ['t-pink', 214, 51, 132]];
   const rgb = s => { const m = String(s || '').match(/(\d+)\D+(\d+)\D+(\d+)/); return m ? [+m[1], +m[2], +m[3]] : null; };
   const nearColor = s => { const c = rgb(s); if (!c) return null; let best = null, bd = 70; for (const [k, r, g2, b] of PAL) { const dd = Math.hypot(c[0] - r, c[1] - g2, c[2] - b); if (dd < bd) { bd = dd; best = k; } } return best; };
+  // 수식(LaTeX) → 읽기 쉬운 글자 (예: Cu_2O+H_2\rightarrow 2Cu+H_2O → Cu₂O + H₂ → 2Cu + H₂O)
+  const SYM = {rightarrow: '→', longrightarrow: '→', to: '→', Rightarrow: '⇒', leftarrow: '←', longleftarrow: '←', leftrightarrow: '↔', rightleftharpoons: '⇌', leftrightarrows: '⇄', rightleftarrows: '⇄', uparrow: '↑', downarrow: '↓',
+    times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', simeq: '≃', equiv: '≡', propto: '∝', infty: '∞', degree: '°', circ: '°', prime: '′', partial: '∂', sum: 'Σ', int: '∫',
+    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
+    Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω', ohm: 'Ω', therefore: '∴', because: '∵', angle: '∠', perp: '⊥', parallel: '∥', cdots: '⋯', ldots: '…', dots: '…'};
+  const TEXRE = /\\(?:[a-zA-Z]+)|[_^]\{|[A-Za-z\)][_^]\w/;
+  function tex2html(t) {
+    let s = String(t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+    s = s.replace(/\\ce\{((?:[^{}]|\{[^{}]*\})*)\}/g, (m, c) => c.replace(/&lt;=&gt;/g, '\\rightleftharpoons ').replace(/-&gt;/g, '\\rightarrow ').replace(/([A-Za-z\)\]])(\d+)/g, '$1_{$2}'));
+    s = s.replace(/\\\\/g, '\n').replace(/&amp;/g, ' ').replace(/\\(left|right|big|Big|bigg|Bigg)(?![a-z])\s*/g, '').replace(/\\[,;:!]|\\quad|\\qquad|~/g, ' ').replace(/\\%/g, '%').replace(/\\([{}#$_])/g, '$1');
+    s = s.replace(/\^\s*\{?\\circ\}?/g, '°');
+    for (let k = 0; k < 6; k++) s = s
+      .replace(/\\(?:overset|underset|stackrel)\{[^{}]*\}\{([^{}]*)\}/g, '$1')
+      .replace(/\\d?frac\{([^{}]*)\}\{([^{}]*)\}/g, (m, a, b) => `${a.length > 1 ? '(' + a + ')' : a}/${b.length > 1 ? '(' + b + ')' : b}`)
+      .replace(/\\sqrt\{([^{}]*)\}/g, '√($1)')
+      .replace(/\\(?:text|mathrm|textrm|mathbf|textbf|mathit|operatorname|rm|bf|vec|bar|hat|overline)\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\\([a-zA-Z]+)\s?/g, (m, w) => SYM[w] != null ? SYM[w] + (/^[\u0370-\u03ff°′∂]$/.test(SYM[w]) ? '' : ' ') : w);
+    // 위·아래 첨자 → 표시
+    for (let k = 0; k < 6; k++) s = s.replace(/\^\{([^{}]*)\}/g, '$1').replace(/_\{([^{}]*)\}/g, '$1');
+    s = s.replace(/\^([A-Za-z0-9+\-−′*])/g, '$1').replace(/_([A-Za-z0-9])/g, '$1').replace(/[{}]/g, '');
+    let out = '', dep = 0;
+    for (const ch of s) {
+      if (ch === '' || ch === '') { dep++; out += ch; continue; }
+      if (ch === '' || ch === '') { dep--; out += ch; continue; }
+      out += (dep === 0 && /[+=→⇌⇄⇒←↔≤≥≠≈×]/.test(ch)) ? ' ' + ch + ' ' : ch;
+    }
+    return out.replace(//g, '<sup>').replace(//g, '</sup>').replace(//g, '<sub>').replace(//g, '</sub>')
+      .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '<br>').trim();
+  }
+  // 글 속 수식 부분만 바꿈: \[..\], \(..\), $$..$$, $..$  (구분 기호가 없어도 수식 명령이 보이면 통째로)
+  function texify(text) {
+    const esc1 = x => escH(x).replace(/\n/g, '<br>');
+    const re = /\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+    if (re.test(text)) { re.lastIndex = 0; let out = '', i = 0, m; while ((m = re.exec(text))) { out += esc1(text.slice(i, m.index)) + tex2html(m[1] || m[2] || m[3] || m[4]); i = re.lastIndex; } return out + esc1(text.slice(i)); }
+    if (/\\(?:[a-zA-Z]+)|[_^]\{/.test(text)) return tex2html(text);
+    return esc1(text);
+  }
+  function texifyNodes(root) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = []; let t;
+    while ((t = w.nextNode())) if (/\\[a-zA-Z]|[_^]\{|\$/.test(t.data)) list.push(t);
+    for (const t2 of list) { const h = texify(t2.data); if (h === escH(t2.data)) continue; const tp = document.createElement('template'); tp.innerHTML = h; t2.replaceWith(tp.content); }
+  }
   function clean(html) {
     const doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
     const out = document.createElement('div');
@@ -470,6 +513,9 @@ img.rimg.up{opacity:.5}
         if (n.nodeType !== 1) continue;
         const tag = n.nodeName;
         if (/^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|SVG|META|LINK)$/.test(tag)) continue;
+        if (n.getAttribute('aria-hidden') === 'true' || n.classList.contains('katex-html') || n.classList.contains('MJX_Assistive_MathML')) continue;
+        if (tag === 'MATH' || tag === 'math') { const an = n.querySelector('annotation[encoding="application/x-tex"]'); const tp = document.createElement('template'); tp.innerHTML = an ? tex2html(an.textContent) : escH(n.textContent); walk(tp.content, dst); continue; }
+        if (tag === 'SUB' || tag === 'SUP') { const e2 = document.createElement(tag.toLowerCase()); walk(n, e2); dst.appendChild(e2); continue; }
         if (tag === 'BR') { dst.appendChild(document.createElement('br')); continue; }
         if (tag === 'IMG') { const p = n.getAttribute('data-sb') || ''; if (/^edit\/[\w.-]+$/.test(p)) { const i = document.createElement('img'); i.setAttribute('data-sb', p); i.className = 'rimg'; i.alt = '그림'; dst.appendChild(i); } continue; }
         let el = null, inner = null;
@@ -517,7 +563,7 @@ img.rimg.up{opacity:.5}
   }
 
   // 편집기 서식 도구
-  const INL = /^(SPAN|B|STRONG|U|I|EM|FONT)$/;
+  const INL = /^(SPAN|B|STRONG|U|I|EM|FONT|SUB|SUP)$/;
   const edOf = n => { const el = n && (n.nodeType === 1 ? n : n.parentElement); return el ? el.closest('.rte') : null; };
   function liftFrom(t, A) {
     const ra = document.createRange(); ra.setStartAfter(t); ra.setEnd(A, A.childNodes.length); const fa = ra.extractContents();
@@ -629,7 +675,7 @@ img.rimg.up{opacity:.5}
         <div class="tb" role="toolbar" aria-label="서식">
           ${B('bold', '<b>B</b>', '굵게 (Ctrl+B)')}
           ${B('t-red', '<span class="dot" style="background:#d42a20"></span>', '빨간 글씨')}${B('t-blue', '<span class="dot" style="background:#1c5fd4"></span>', '파란 글씨')}${B('t-green', '<span class="dot" style="background:#12853f"></span>', '초록 글씨')}${B('t-pink', '<span class="dot" style="background:#d63384"></span>', '핑크 글씨')}
-          ${B('u-red', '<span class="u-red">밑줄</span>', '빨간 밑줄 (Ctrl+U)')}${B('hl', '<span class="hl">형광펜</span>', '노란 형광펜')}
+          ${B('u-red', '<span class="u-red">밑줄</span>', '빨간 밑줄 (Ctrl+U)')}${B('sub', 'x<sub>2</sub>', '아래 첨자 (H₂O의 2)')}${B('sup', 'x<sup>2</sup>', '위 첨자 (m²의 2)')}${B('hl', '<span class="hl">형광펜</span>', '노란 형광펜')}
           <span class="sep"></span>
           ${B('star', '<span class="star">★</span>', '중요 암기 별표 넣기')}${B('ref', '※', '당구장 표시 넣기')}${B('ul', '• 목록', '점 목록')}${B('ol', '1. 목록', '번호 목록')}
           <span class="sep"></span>
@@ -651,6 +697,8 @@ img.rimg.up{opacity:.5}
         bold: () => toggleWrap(() => document.createElement('b'), el => el.nodeName === 'B' || el.nodeName === 'STRONG'),
         'u-red': () => toggleWrap(span('u-red'), el => el.classList && el.classList.contains('u-red')),
         hl: () => toggleWrap(span('hl'), el => el.classList && el.classList.contains('hl')),
+        sub: () => toggleWrap(() => document.createElement('sub'), el => el.nodeName === 'SUB'),
+        sup: () => toggleWrap(() => document.createElement('sup'), el => el.nodeName === 'SUP'),
         star: () => { const s = document.createElement('span'); s.className = 'star'; s.textContent = '★'; insertNodes([s, document.createTextNode(' ')]); },
         ref: () => insertNodes([document.createTextNode('※ ')]),
         ul: () => { if (caret()) document.execCommand('insertUnorderedList'); },
@@ -670,9 +718,12 @@ img.rimg.up{opacity:.5}
           const cd = e.clipboardData; if (!cd) return; e.preventDefault();
           const files = [...cd.items].filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile());
           if (files.length) { files.forEach(f => this.addImage(f, el, null, err)); return; }
-          const html = cd.getData('text/html');
-          if (html) { const c = clean(html.replace(/<!--[\s\S]*?-->/g, '')); if (!empty(c)) { const t = document.createElement('template'); t.innerHTML = c; insertNodes([...t.content.childNodes]); return; } }
-          document.execCommand('insertText', false, cd.getData('text/plain'));
+          const html = cd.getData('text/html'), txt = cd.getData('text/plain');
+          if (html) { const c = clean(html.replace(/<!--[\s\S]*?-->/g, '')); if (!empty(c)) { const t = document.createElement('template'); t.innerHTML = c; texifyNodes(t.content); insertNodes([...t.content.childNodes]); return; } }
+          if (!txt) return;
+          const h = texify(txt);
+          if (h === escH(txt).replace(/\n/g, '<br>')) { document.execCommand('insertText', false, txt); return; }
+          const t = document.createElement('template'); t.innerHTML = h; insertNodes([...t.content.childNodes]);
         });
         el.addEventListener('dragover', e => { if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) e.preventDefault(); });
         el.addEventListener('drop', e => { const fs = [...(e.dataTransfer?.files || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null; fs.forEach(f => this.addImage(f, el, r, err)); });
