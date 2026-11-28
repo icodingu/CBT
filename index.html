@@ -188,7 +188,7 @@ h2{font-size:22px;margin:4px 0 4px}
 .c2-go{font-weight:700;font-size:14px;color:#1f5fd6}
 .c2-done{font-size:12px;font-weight:600;padding:3px 8px;border-radius:99px;background:var(--green-bg);color:var(--green)}
 .empty2{background:#fff;border-radius:14px;padding:26px;margin-top:20px;color:var(--sub)}
-.parts{display:inline-grid;grid-auto-flow:column;gap:4px;background:#e9eef6;border-radius:12px;padding:5px;margin:14px 0 2px}
+.parts{display:inline-flex;flex-wrap:wrap;gap:4px;background:#e9eef6;border-radius:12px;padding:5px;margin:14px 0 2px}
 .parts button{border:0;background:transparent;border-radius:9px;padding:8px 18px;font-weight:600}
 .parts button.on{background:var(--ink);color:#fff}
 .parts .n{font-size:12px;opacity:.7}
@@ -316,6 +316,7 @@ h2{font-size:22px;margin:4px 0 4px}
 .edbar{display:flex;align-items:center;gap:8px;margin:10px 0 2px;flex-wrap:wrap}
 .chip.c-ed{background:var(--amber-bg);color:var(--amber);font-weight:600}
 .wl .wr{flex:1;min-width:0}
+.model .mt .rt{white-space:normal}
 .rt{line-height:1.7;overflow-wrap:anywhere}
 .rt ul,.rt ol{margin:4px 0;padding-left:22px}
 .rt li{margin:2px 0}
@@ -635,7 +636,7 @@ img.rimg.up{opacity:.5}
 
   const ED = window.__cbtEdit = {
     admin: false, map: new Map(), rich: clean, empty, uploads: 0,
-    key(q) { if (!q.__k) q.__k = 'q' + H(N(q.text) + '|' + (q.opts || []).map(o => N(o.t) + (o.img || '')).join('|') + '|' + (q.stem || []).join(',') + (q.imgs || []).join(',')); return q.__k; },
+    key(q) { if (!q.__k) q.__k = (q.opts ? 'q' : 'w') + H(N(q.text) + '|' + (q.opts || []).map(o => N(o.t) + (o.img || '')).join('|') + '|' + (q.stem || []).join(',') + (q.imgs || []).join(',')); return q.__k; },
     get(q) { return this.map.get(this.key(q)) || null; },
     async load() {
       const a = await sb.rpc('is_cbt_admin'); this.admin = !a.error && a.data === true;
@@ -663,12 +664,32 @@ img.rimg.up{opacity:.5}
       finally { this.uploads--; }
     },
     open(q, card, rerender, examId) {
-      const wrap = card.querySelector('.explwrap'); if (!wrap) return;
       const base = (q.ai && q.ai.detail) || {}, ed = this.get(q), R = !!(ed && ed.fmt === 'h'), d = Object.assign({}, base, ed || {});
       const H0 = v => R ? clean(v) : plain2html(v);
       const woR = {}; (d.wrong_options || []).forEach(w => woR[w.label] = w.reason || '');
       const wrongL = (q.opts || []).map(o => o.l).filter(l => !q.key.includes(l));
       const kpH = R ? clean(d.key_points_h) : ((d.key_points || []).length ? '<ul>' + d.key_points.map(k => `<li>${escH(k)}</li>`).join('') + '</ul>' : '');
+      const fields = [{f: 'concept', label: '핵심 개념', html: H0(d.concept)}, {f: 'why_correct', label: '정답 해설', html: H0(d.why_correct)},
+        {wo: wrongL.map(l => ({f: 'wo' + l, mk: MKS[l - 1], html: H0(woR[l])}))},
+        {f: 'key_points_h', label: '암기 포인트', html: kpH}, {f: 'memo', label: '내 메모', hint: '자유롭게 덧붙이는 칸', html: H0(d.memo), sm: 1}];
+      this.form(q, card, rerender, examId, fields, val => {
+        const baseWo = {}; (base.wrong_options || []).forEach(w => baseWo[w.label] = w);
+        return {fmt: 'h', concept: val('concept'), why_correct: val('why_correct'),
+          wrong_options: wrongL.map(l => Object.assign({}, baseWo[l] || {}, {label: l, reason: val('wo' + l)})).filter(w => w.reason || w.img),
+          key_points: [], key_points_h: val('key_points_h'), memo: val('memo')};
+      });
+    },
+    // 실기(필답형·작업형) 카드: 모범답안·해설·내 메모
+    openW(q, card, rerender, examId) {
+      const ed = this.get(q), R = !!(ed && ed.fmt === 'h');
+      const W0 = s => clean(escH(s || '').replace(/&lt;(\/?su[bp])&gt;/g, '<$1>').replace(/\n/g, '<br>'));
+      const fields = [{f: 'answer', label: '모범답안', html: R ? clean(ed.answer) : W0(q.answer)},
+        {f: 'expl', label: '해설', html: R ? clean(ed.expl) : W0(q.expl)},
+        {f: 'memo', label: '내 메모', hint: '자유롭게 덧붙이는 칸', html: R ? clean(ed.memo) : '', sm: 1}];
+      this.form(q, card, rerender, examId, fields, val => ({fmt: 'h', kind: 'w', answer: val('answer'), expl: val('expl'), memo: val('memo')}));
+    },
+    form(q, card, rerender, examId, fields, mk) {
+      const wrap = card.querySelector('.explwrap'); if (!wrap) return;
       const box = (f, html, ph, sm) => `<div class="rte${sm ? ' sm' : ''}" contenteditable="true" role="textbox" aria-multiline="true" data-f="${f}" data-ph="${ph}">${html}</div>`;
       const B = (a, label, title) => `<button type="button" data-c="${a}" title="${title}" aria-label="${title}">${label}</button>`;
       wrap.innerHTML = `<form class="edform">
@@ -682,13 +703,10 @@ img.rimg.up{opacity:.5}
           ${B('img', '그림', '그림 넣기 (복사한 그림은 Ctrl+V로 붙여넣기)')}${B('clear', '서식 지우기', '고른 글자의 서식 지우기')}
           <input type="file" accept="image/*" hidden data-file>
         </div>
-        <div class="fl">핵심 개념${box('concept', H0(d.concept), '핵심 개념')}</div>
-        <div class="fl">정답 해설${box('why_correct', H0(d.why_correct), '정답 해설')}</div>
-        ${wrongL.length ? `<div class="fl">오답 해설<div>${wrongL.map(l => `<div class="wo"><span class="mk">${MKS[l - 1]}</span>${box('wo' + l, H0(woR[l]), '보기 ' + MKS[l - 1] + ' 오답 해설', 1)}</div>`).join('')}</div></div>` : ''}
-        <div class="fl">암기 포인트${box('key_points_h', kpH, '암기 포인트', 0)}</div>
-        <div class="fl">내 메모 <span class="h">자유롭게 덧붙이는 칸</span>${box('memo', H0(d.memo), '내 메모', 1)}</div>
+        ${fields.map(F => F.wo ? (F.wo.length ? `<div class="fl">오답 해설<div>${F.wo.map(w => `<div class="wo"><span class="mk">${w.mk}</span>${box(w.f, w.html, '보기 ' + w.mk + ' 오답 해설', 1)}</div>`).join('')}</div></div>` : '')
+          : `<div class="fl">${F.label}${F.hint ? ` <span class="h">${F.hint}</span>` : ''}${box(F.f, F.html, F.label, F.sm)}</div>`).join('')}
         <p class="err" role="status"></p>
-        <div class="acts"><button class="btn pri" type="submit">저장</button><button class="btn" type="button" data-a="cancel">취소</button>${ed ? '<button class="btn" type="button" data-a="revert">원래대로</button>' : ''}</div>
+        <div class="acts"><button class="btn pri" type="submit">저장</button><button class="btn" type="button" data-a="cancel">취소</button>${this.get(q) ? '<button class="btn" type="button" data-a="revert">원래대로</button>' : ''}</div>
       </form>`;
       const form = wrap.querySelector('form'), err = form.querySelector('.err'), fileIn = form.querySelector('[data-file]');
       const eds = [...form.querySelectorAll('.rte')];
@@ -738,10 +756,7 @@ img.rimg.up{opacity:.5}
         e.preventDefault();
         if (this.uploads > 0) { err.textContent = '그림을 올리는 중이에요. 잠시 뒤 다시 저장해 주세요.'; return; }
         err.textContent = '저장하는 중…';
-        const baseWo = {}; (base.wrong_options || []).forEach(w => baseWo[w.label] = w);
-        const data = {fmt: 'h', concept: val('concept'), why_correct: val('why_correct'),
-          wrong_options: wrongL.map(l => Object.assign({}, baseWo[l] || {}, {label: l, reason: val('wo' + l)})).filter(w => w.reason || w.img),
-          key_points: [], key_points_h: val('key_points_h'), memo: val('memo')};
+        const data = mk(val);
         const row = {key: this.key(q), exam_id: examId || '', q_n: q.n, data, updated_by: session.user.email, updated_at: new Date().toISOString()};
         const {error} = await sb.from('cbt_edits').upsert(row, {onConflict: 'key'});
         if (error) { err.textContent = '저장하지 못했어요: ' + error.message; return; }
@@ -824,8 +839,8 @@ const CATALOG = [
   {id: 'machining-master', name: '기계가공기능장', grade: '기능장', icon: 'gear', desc: '공유압·자동화, 기계가공, 치공구, 재료, 측정, 공업경영',
    parts: [{id: 'machining-master', label: '필기 기출'}, {id: 'machining-master-winq', label: 'WINQ'}, {id: 'machining-master-fp', label: '유공압 집중'}, {id: 'machining-master-mat', label: '기계재료 집중'}, {id: 'machining-master-ms', label: '측정 집중'}, {id: 'machining-master-mg', label: '공업경영 집중'}]},
   {id: 'metal-material-master', name: '금속재료기능장', grade: '기능장', icon: 'crystal', desc: '금속재료, 열처리, 재료시험, 자동화, 공업경영',
-   parts: [{id: 'metal-material-master', label: '필기'}, {id: 'metal-material-practical', label: '실기(필답형)', written: true}]},
-  {id: 'mold-making-master', name: '금형제작기능장', grade: '기능장', icon: 'mold', desc: '프레스·사출금형, 금형가공, 공유압, CAD/CAM'},
+   parts: [{id: 'metal-material-master', label: '필기'}, {id: 'metal-material-master-ht', label: '① 금속열처리'}, {id: 'metal-material-master-test', label: '② 금속재료시험'}, {id: 'metal-material-master-ndt', label: '③ 비파괴시험'}, {id: 'metal-material-master-mat', label: '④ 금속재료 및 안전관리'}, {id: 'metal-material-master-auto', label: '⑤ 자동생산시스템'}, {id: 'metal-material-master-mg', label: '공업경영'}, {id: 'metal-material-practical', label: '실기(필답형)', written: true}]},
+  {id: 'mold-making-master', name: '금형기능장', grade: '기능장', icon: 'mold', desc: '프레스·사출금형, 금형가공, 공유압, CAD/CAM'},
   {id: 'injection-mold', name: '사출(프레스)금형기사', grade: '기사', icon: 'press', desc: '사출·프레스 금형설계, 기계가공, 재료, 측정',
    parts: [{id: 'injection-mold-engineer', label: '기사'}, {id: 'injection-mold-industrial', label: '산업기사'}]},
   {id: 'quality-management-engineer', name: '품질경영기사', grade: '기사', icon: 'chart', desc: '실험계획법, 통계적 품질관리, 생산시스템, 신뢰성관리, 품질경영'},
@@ -1215,9 +1230,16 @@ function wcardHTML(q) {
   h += `<textarea class="ans" data-n="${q.n}" placeholder="여기에 답을 쓰세요. 계산 문제는 식과 답을 함께 쓰세요." ${wrec.submitted ? 'readonly' : ''}>${esc(t)}</textarea>`;
   if (!rv) h += `<div class="peek"><button class="btn" data-peek="${q.n}">이 문제만 모범답안 보기</button></div>`;
   if (rv) {
-    h += `<div class="model"><h4>모범답안</h4><div class="mt">${rich(q.answer) || '<span class="muted">모범답안 준비 중</span>'}</div>${(q.aimgs || []).map(k => `<img class="qimg" style="margin-top:10px" src="${src(k)}" alt="모범답안 그림">`).join('')}</div>`;
-    if (q.expl) h += `<div class="wexpl"><h4>해설</h4><p>${rich(q.expl)}</p></div>`;
+    const E = window.__cbtEdit, ed = E ? E.get(q) : null, R = !!(ed && ed.fmt === 'h'), NA = '<span class="muted">모범답안 준비 중</span>';
+    h += '<div class="explwrap">';
+    if (E && (E.admin || ed)) h += `<div class="edbar">${ed ? '<span class="chip c-ed">수정됨</span>' : ''}${E.admin ? '<button class="btn edbtn" type="button">✏️ 해설 고치기</button>' : ''}</div>`;
+    const A = R ? (E.empty(ed.answer) ? NA : `<div class="rt">${E.rich(ed.answer)}</div>`) : (rich(q.answer) || NA);
+    h += `<div class="model"><h4>모범답안</h4><div class="mt">${A}</div>${(q.aimgs || []).map(k => `<img class="qimg" style="margin-top:10px" src="${src(k)}" alt="모범답안 그림">`).join('')}</div>`;
+    const X = R ? (E.empty(ed.expl) ? '' : `<div class="rt">${E.rich(ed.expl)}</div>`) : (q.expl ? `<p>${rich(q.expl)}</p>` : '');
+    if (X) h += `<div class="wexpl"><h4>해설</h4>${X}</div>`;
     if (q.note) h += `<div class="rev"><b>참고</b> — ${esc(q.note)}</div>`;
+    if (R && !E.empty(ed.memo)) h += `<div class="wexpl"><h4>내 메모</h4><div class="rt">${E.rich(ed.memo)}</div></div>`;
+    h += '</div>';
     h += `<div class="gradebar"><span class="gl">스스로 채점</span>${['o', 'h', 'x'].map(k => `<button class="gb2 ${k} ${m === k ? 'on' : ''}" data-g="${k}" data-n="${q.n}">${WMARK[k]}</button>`).join('')}</div>`;
   }
   return h + '</div>';
@@ -1236,6 +1258,7 @@ function wrender() {
   };
   const pk = $('wcard').querySelector('[data-peek]');
   if (pk) pk.onclick = () => { wrec.shown[q.n] = true; wsave(); wrender(); };
+  const web = $('wcard').querySelector('.edbtn'); if (web) web.onclick = () => window.__cbtEdit.openW(q, $('wcard'), wrender, wexam.examId);
   $('wcard').querySelectorAll('.gb2').forEach(b => b.onclick = () => {
     const n = b.dataset.n, g = b.dataset.g;
     if (wrec.answers[n] === g) { if ((wrec.text[n] || '').trim()) wrec.answers[n] = '-'; else delete wrec.answers[n]; } else wrec.answers[n] = g;
@@ -1279,7 +1302,7 @@ $('wReset').onclick = () => ask('<p><b>이 회차를 처음부터 다시 풀까�
 }, '처음부터 다시 풀기');
 $('wToList').onclick = showHome;
 document.addEventListener('keydown', e => {
-  if (!wexam || $('vWrite').classList.contains('hide') || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('modal').classList.contains('hide')) return;
+  if (!wexam || $('vWrite').classList.contains('hide') || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable || !$('modal').classList.contains('hide')) return;
   if (e.key === 'ArrowRight') wgo(widx + 1); else if (e.key === 'ArrowLeft') wgo(widx - 1);
 });
 
