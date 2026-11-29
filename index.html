@@ -370,7 +370,7 @@ img.rimg.up{opacity:.5}
   const SB_URL = 'https://ovhgkhfgryfsahmqnnir.supabase.co';
   const SB_KEY = 'sb_publishable_jT4Ul54xjPTAFn1V7JzNMA_tk1VvSHb';
   const BUCKET = 'cbt-data';
-  const FILES = ['exams.json.gz', 'images1.json.gz', 'images2.json.gz', 'images3.json.gz'];
+  const FILES = ['exams.json.gz', 'images1.json.gz', 'images2.json.gz', 'images3.json.gz', 'images4.json.gz'];
   const g = id => document.getElementById(id);
   const sb = supabase.createClient(SB_URL, SB_KEY);
   let session = null;
@@ -807,6 +807,9 @@ const RAW = window.__RAW;
 const EXAMS = RAW.exams, IMG = RAW.images;
 // Win-Q 기출(d6.js): 기계가공기능장 WINQ 탭
 if (window.__WINQ) { for (const e of window.__WINQ.exams) EXAMS.push(e); Object.assign(IMG, window.__WINQ.images); }
+// 일반기계기사(d7.js): 필기 기출 + 2027 기준 4과목 유형별
+if (window.__GM) { for (const e of window.__GM.exams) EXAMS.push(e); Object.assign(IMG, window.__GM.images); }
+if (window.__GMI) Object.assign(IMG, window.__GMI);
 const MK = '①②③④⑤';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -843,6 +846,8 @@ const CATALOG = [
   {id: 'mold-making-master', name: '금형기능장', grade: '기능장', icon: 'mold', desc: '프레스·사출금형, 금형가공, 공유압, CAD/CAM'},
   {id: 'injection-mold', name: '사출(프레스)금형기사', grade: '기사', icon: 'press', desc: '사출·프레스 금형설계, 기계가공, 재료, 측정',
    parts: [{id: 'injection-mold-engineer', label: '기사'}, {id: 'injection-mold-industrial', label: '산업기사'}]},
+  {id: 'general-machinery-engineer', name: '일반기계기사', grade: '기사', icon: 'gear', desc: '기계제도·설계, 기계재료·제작, 구조 해석, 열·유체 해석',
+   parts: [{id: 'general-machinery-engineer', label: '필기 기출'}, {id: 'general-machinery-engineer-d1', label: '01 기계제도 및 설계'}, {id: 'general-machinery-engineer-d2', label: '02 기계재료 및 제작'}, {id: 'general-machinery-engineer-d3', label: '03 구조 해석'}, {id: 'general-machinery-engineer-d4', label: '04 열·유체 해석'}]},
   {id: 'quality-management-engineer', name: '품질경영기사', grade: '기사', icon: 'chart', desc: '실험계획법, 통계적 품질관리, 생산시스템, 신뢰성관리, 품질경영'},
   {id: 'equipment-maintenance-engineer', name: '설비보전기사', grade: '기사', icon: 'gear', desc: '공유압 및 자동화 과목만 · 3회차씩 묶어 60문제'},
   {id: 'industrial-safety', name: '산업안전기사', grade: '기사', icon: 'helmet', desc: '실기: 필답형, 작업형(주관식)',
