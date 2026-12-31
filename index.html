@@ -416,7 +416,6 @@ img.rimg.up{opacity:.5}
   const SB_URL = 'https://ovhgkhfgryfsahmqnnir.supabase.co';
   const SB_KEY = 'sb_publishable_jT4Ul54xjPTAFn1V7JzNMA_tk1VvSHb';
   const BUCKET = 'cbt-data';
-  const HZ_VER = 'hz-20261231n'; // 위험물기능장(hazmat.json.gz) 데이터 버전
   const FILES = ['exams.json.gz', 'images1.json.gz', 'images2.json.gz', 'images3.json.gz', 'images4.json.gz', 'images5.json.gz'];
   const g = id => document.getElementById(id);
   const sb = supabase.createClient(SB_URL, SB_KEY);
@@ -428,7 +427,7 @@ img.rimg.up{opacity:.5}
 
   // ── 비공개 저장소에서 파일 받기 (로그인 토큰 필요) ──
   async function getFile(name) {
-    const r = await fetch(`${SB_URL}/storage/v1/object/authenticated/${BUCKET}/${name}`,
+    const r = await fetch(`${SB_URL}/storage/v1/object/authenticated/${BUCKET}/${encodeURIComponent(name)}`,
       {headers: {Authorization: 'Bearer ' + session.access_token, apikey: SB_KEY}, cache: 'no-store'});
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
     return r.blob();
@@ -447,22 +446,37 @@ img.rimg.up{opacity:.5}
   async function cacheGet() { try { const db = await idb(); return await new Promise(ok => { const q = db.transaction('d').objectStore('d').get('all'); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch (e) { return null; } }
   async function cachePut(v) { try { const db = await idb(); db.transaction('d', 'readwrite').objectStore('d').put(v, 'all'); } catch (e) {} }
 
+  // 위험물기능장 파일: 이름이 hazmat…gz 인 것 중 가장 최근에 올린 것을 씀 ("hazmat.json (1).gz"도 됨)
+  async function hzFile() {
+    try {
+      const {data, error} = await sb.storage.from(BUCKET).list('', {limit: 1000});
+      if (error) throw error;
+      const t = f => String(f.updated_at || f.created_at || '');
+      const l = (data || []).filter(f => /^hazmat.*\.gz$/i.test(f.name)).sort((a, b) => t(a) < t(b) ? 1 : -1);
+      if (l.length) return {name: l[0].name, v: l[0].name + '|' + t(l[0])};
+    } catch (e) { console.warn('hazmat 목록', e); }
+    return {name: 'hazmat.json.gz', v: ''}; // 목록을 못 읽으면 기본 이름
+  }
   async function loadData() {
     let ver = '0';
     try { ver = String((await gunzipJSON(await getFile('version.json'))).v); } catch (e) { if (String(e.message).includes('40')) throw e; }
-    ver += '|' + HZ_VER;
-    const c = await cacheGet();
-    if (c && c.v === ver && c.exams && c.hz) { setBar(1, '이 기기에 저장된 문제를 씁니다.'); return c; }
-    const out = {v: ver, exams: [], images: {}};
-    for (let i = 0; i < FILES.length; i++) {
+    const [c, hf] = await Promise.all([cacheGet(), hzFile()]);
+    // 예전 캐시의 v는 "버전|hz-…" 꼴 → 앞부분만 비교해 큰 파일을 다시 받지 않음
+    const base = c && c.exams && String(c.v).split('|')[0] === ver;
+    if (base && c.hz && c.hzv && (!hf.v || c.hzv === hf.v)) { setBar(1, '이 기기에 저장된 문제를 씁니다.'); return c; }
+    const out = base ? c : {v: ver, exams: [], images: {}};
+    if (base) out.v = ver;
+    else for (let i = 0; i < FILES.length; i++) {
       setBar(i / FILES.length, `받는 중… (${i + 1}/${FILES.length})`);
       const d = await gunzipJSON(await getFile(FILES[i]));
       if (Array.isArray(d)) out.exams = d; else Object.assign(out.images, d);
     }
-    try { out.hz = await gunzipJSON(await getFile('hazmat.json.gz')); }
-    catch (e) { console.warn('hazmat', e); setBar(1); return out; } // 아직 안 올렸으면 위험물기능장만 빼고 보여 줌
+    setBar(.95, '위험물기능장 새 내용을 받는 중…');
+    try { out.hz = await gunzipJSON(await getFile(hf.name)); out.hzv = hf.v; }
+    catch (e) { console.warn('hazmat', e); if (c && c.hz) { out.hz = c.hz; out.hzv = ''; } } // 못 받으면 저장해 둔 것을 쓰고 다음에 다시 시도
     setBar(1, '저장하는 중…'); await cachePut(out); return out;
   }
+
 
   // ── 진행 기록 동기화 (localStorage의 cbt: 키 ↔ cbt_progress 표) ──
   const TS = 'cbt:__ts', UID = 'cbt:__uid';
