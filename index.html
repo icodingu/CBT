@@ -238,6 +238,7 @@ h2{font-size:22px;margin:4px 0 4px}
 .model{margin-top:14px;background:var(--green-bg);border-radius:10px;padding:12px 16px}
 .model h4{margin:0 0 4px;font-size:14px;color:var(--green)}
 .model .mt{white-space:pre-wrap;font-size:16px}
+math.mfx{font-size:1.12em;padding:3px 0}
 .wstar{color:#e08a00;font-size:16px;letter-spacing:1px;white-space:nowrap}.wstar i{color:#cfd4dc;font-style:normal}
 .wexpl{margin-top:10px}
 .wexpl h4{margin:0 0 3px;font-size:14px;color:var(--blue)}
@@ -1138,11 +1139,15 @@ function buildList() {
 }
 function save() { store.set('cbt:' + exam.examId, rec); }
 
+function mathF(h, fx) {
+  (fx || []).forEach((f, i) => { h = h.split(f[0]).join('\u0001' + i + '\u0002'); });
+  return h.replace(/\u0001(\d+)\u0002/g, (_, i) => fx[i][1]);
+}
 function explHTML(q) {
   const E = window.__cbtEdit, ed = E ? E.get(q) : null, R = !!(ed && ed.fmt === 'h');
   const base = q.ai.detail;
   const d = ed ? Object.assign({}, base || {}, ed) : base;
-  const T = v => R ? `<div class="rt">${E.rich(v)}</div>` : `<p>${esc(v)}</p>`;
+  const T = v => R ? `<div class="rt">${E.rich(v)}</div>` : `<p>${mathF(esc(v), d.fx)}</p>`;
   const has = v => R ? !E.empty(v) : !!v;
   let h = '<div class="explwrap">';
   if (E && (E.admin || ed)) h += `<div class="edbar">${ed ? '<span class="chip c-ed">수정됨</span>' : ''}${E.admin ? '<button class="btn edbtn" type="button">✏️ 해설 고치기</button>' : ''}</div>`;
@@ -1156,9 +1161,9 @@ function explHTML(q) {
     h += `<div class="sec"><h4>계산 과정</h4><div class="calc"><b>${esc(c.formula)}</b><ol>${(c.steps || []).map(s => `<li>${esc(s)}</li>`).join('')}</ol>결과: <b>${esc(c.result)}</b></div></div>`;
   }
   const wo = (d.wrong_options || []).slice().sort((a, b) => a.label - b.label);
-  if (wo.length) h += `<div class="sec"><h4>오답 해설</h4><ul class="wl">${wo.map(w => `<li><span class="mk">${MK[w.label - 1]}</span><div class="wr">${w.img && src(w.img) ? `<img class="woimg" src="${src(w.img)}" alt="">` : ''}${R ? `<div class="rt">${E.rich(w.reason)}</div>` : esc(w.reason)}</div></li>`).join('')}</ul></div>`;
+  if (wo.length) h += `<div class="sec"><h4>오답 해설</h4><ul class="wl">${wo.map(w => `<li><span class="mk">${MK[w.label - 1]}</span><div class="wr">${w.img && src(w.img) ? `<img class="woimg" src="${src(w.img)}" alt="">` : ''}${R ? `<div class="rt">${E.rich(w.reason)}</div>` : mathF(esc(w.reason), d.fx)}</div></li>`).join('')}</ul></div>`;
   if (R) { if (has(d.key_points_h)) h += `<div class="sec"><h4>암기 포인트</h4><div class="rt kp2">${E.rich(d.key_points_h)}</div></div>`; }
-  else if ((d.key_points || []).length) h += `<div class="sec"><h4>암기 포인트</h4><ul class="kp">${d.key_points.map(k => `<li>${esc(k)}</li>`).join('')}</ul></div>`;
+  else if ((d.key_points || []).length) h += `<div class="sec"><h4>암기 포인트</h4><ul class="kp">${d.key_points.map(k => `<li>${mathF(esc(k), d.fx)}</li>`).join('')}</ul></div>`;
   if (has(d.memo)) h += `<div class="sec"><h4>내 메모</h4>${T(d.memo)}</div>`;
   return h + '</div></div>';
 }
@@ -1357,9 +1362,9 @@ function wcardHTML(q) {
     const E = window.__cbtEdit, ed = E ? E.get(q) : null, R = !!(ed && ed.fmt === 'h'), NA = '<span class="muted">모범답안 준비 중</span>';
     h += '<div class="explwrap">';
     if (E && (E.admin || ed)) h += `<div class="edbar">${ed ? '<span class="chip c-ed">수정됨</span>' : ''}${E.admin ? '<button class="btn edbtn" type="button">✏️ 해설 고치기</button>' : ''}</div>`;
-    const A = R ? (E.empty(ed.answer) ? NA : `<div class="rt">${E.rich(ed.answer)}</div>`) : (rich(q.answer) || NA);
+    const A = R ? (E.empty(ed.answer) ? NA : `<div class="rt">${E.rich(ed.answer)}</div>`) : (mathF(rich(q.answer), q.fx) || NA);
     h += `<div class="model"><h4>모범답안</h4><div class="mt">${A}</div>${(q.aimgs || []).map(k => `<img class="qimg" style="margin-top:10px" src="${src(k)}" alt="모범답안 그림">`).join('')}</div>`;
-    const X = R ? (E.empty(ed.expl) ? '' : `<div class="rt">${E.rich(ed.expl)}</div>`) : (q.expl ? `<p>${rich(q.expl)}</p>` : '');
+    const X = R ? (E.empty(ed.expl) ? '' : `<div class="rt">${E.rich(ed.expl)}</div>`) : (q.expl ? `<p>${mathF(rich(q.expl), q.fx)}</p>` : '');
     if (X) h += `<div class="wexpl"><h4>해설</h4>${X}</div>`;
     if (q.note) h += `<div class="rev"><b>참고</b> — ${esc(q.note)}</div>`;
     if (R && !E.empty(ed.memo)) h += `<div class="wexpl"><h4>내 메모</h4><div class="rt">${E.rich(ed.memo)}</div></div>`;
