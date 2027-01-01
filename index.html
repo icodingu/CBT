@@ -1175,7 +1175,7 @@ function cardHTML(q, pos) {
   const keyTxt = q.key.length ? q.key.map(l => MK[l - 1]).join(', ') : '미확정';
   let h = `<div class="qcard" data-q="${pos}"><div class="qtop"><span class="qno">${q.n}번</span>`;
   if (q.origin) h += `<span class="chip c-src">${esc(q.origin)}</span>`;
-  if (q.ai.detail && q.ai.detail.topic) h += `<span class="muted">${esc(q.ai.detail.topic)}</span>`;
+  if (reveal && q.ai.detail && q.ai.detail.topic) h += `<span class="muted">${esc(q.ai.detail.topic)}</span>`;
   if (reveal && q.ai.review) h += '<span class="chip c-rev">검토 필요</span>';
   h += '</div>';
   if (q.stem.length) h += q.stem.map(k => `<img class="qimg" src="${src(k)}" alt="문제">`).join('');
@@ -1349,7 +1349,7 @@ const wreveal = q => $('wStudy').checked || wrec.submitted || wrec.shown[q.n];
 function wcardHTML(q) {
   const t = wrec.text[q.n] || '', rv = wreveal(q), m = wrec.answers[q.n];
   let h = `<div class="qcard wq"><div class="qtop"><span class="qno">${q.n}번</span>`;
-  if (q.topic) h += `<span class="muted">${esc(q.topic)}</span>`;
+  if (rv && q.topic) h += `<span class="muted">${esc(q.topic)}</span>`;
   if (q.star) h += `<span class="wstar" role="img" aria-label="중요도 5개 중 ${q.star}개" title="중요도 ${q.star}/5">${'★'.repeat(q.star)}<i>${'★'.repeat(5 - q.star)}</i></span>`;
   if (WMARK[m]) h += `<span class="chip ${m === 'o' ? 'c-ok' : m === 'x' ? 'c-bad' : 'c-rev'}">${WMARK[m]}</span>`;
   h += '</div>';
